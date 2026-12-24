@@ -30,7 +30,7 @@ The two options are in the app's settings. To hide the three buttons, add `"edit
 | `enhanced.patch` | Only the changes, as a standard git patch | To read exactly what was changed, or apply it by hand. The script carries its own copy. |
 | `README-original.md` | The original project's description | Features of RustyFiles itself. |
 | `crates/` and the other folders | The full source with the changes applied | So you can inspect or build it directly. |
-| `LICENSE`, `THIRD-PARTY-NOTICES.md` | The original MIT license and notices | They must travel with the program. |
+| `LICENSE` | The original MIT license | It must travel with the program. |
 
 ## Get the same setup
 
