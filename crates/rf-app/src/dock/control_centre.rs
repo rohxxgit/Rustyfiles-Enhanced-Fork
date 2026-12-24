@@ -487,6 +487,7 @@ impl CcView {
         let tiles = self.tiles_now(cx).len();
         let (wifi, bt) = (self.wifi_now(), self.bt_now());
         Shown {
+            no_bottom: self.quick_now(cx).is_empty() && ["edit", "snip", "gear"].iter().all(|k| hidden(k, cx)),
             in_use: self.in_use.any() && !hidden("inuse", cx),
             tiles,
             media: self.media.as_ref().is_some_and(|m| m.session.is_some()) && !hidden("media", cx),
@@ -2331,7 +2332,9 @@ impl CcView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (state, quick) = (self.quick_state(), self.quick_now(cx));
-        let (size, gap) = cc_model::bottom_buttons(quick.len() + 3, (panel_width - 2.0 * cc_model::PAD).max(0.0));
+        // (the three buttons at the right can be hidden too: "edit", "snip" and "gear" in `dock_cc_hidden`)
+        let (edit, snip, gear) = (!hidden("edit", cx), !hidden("snip", cx), !hidden("gear", cx));
+        let (size, gap) = cc_model::bottom_buttons(quick.len() + [edit, snip, gear].iter().filter(|&&on| on).count(), (panel_width - 2.0 * cc_model::PAD).max(0.0));
         let mut left = h_flex().gap(px(gap)).items_center();
         for q in quick {
             let stop = self.stop("cc-quick", q as usize, cx);
@@ -2344,12 +2347,12 @@ impl CcView {
         let right = h_flex()
             .gap(px(gap))
             .items_center()
-            .child(
+            .when(edit, |row| row.child(
                 self.round_button("cc-edit", L::SlidersHorizontal, size, false, look, (Some(&edit_focus), Some(t!("Paneli düzenle"))))
                     .on_click(cx.listener(|this, _, _, cx| this.open_edit(cx))),
-            )
-            .child(self.round_button("cc-snip", L::Scissors, size, false, look, (Some(&snip_focus), Some(t!("Ekran alıntısı")))).on_click(cx.listener(|this, _, _, cx| this.start_snip(cx))))
-            .child(self.round_button("cc-gear", L::Settings, size, false, look, (Some(&focus), Some(t!("Ayarlar")))).on_click(cx.listener(|this, _, _, cx| this.open_settings("ms-settings:", cx))));
+            ))
+            .when(snip, |row| row.child(self.round_button("cc-snip", L::Scissors, size, false, look, (Some(&snip_focus), Some(t!("Ekran alıntısı")))).on_click(cx.listener(|this, _, _, cx| this.start_snip(cx)))))
+            .when(gear, |row| row.child(self.round_button("cc-gear", L::Settings, size, false, look, (Some(&focus), Some(t!("Ayarlar")))).on_click(cx.listener(|this, _, _, cx| this.open_settings("ms-settings:", cx)))));
         h_flex().h(px(cc_model::BOTTOM_H)).flex_shrink_0().items_center().justify_between().child(left).child(right).into_any_element()
     }
 }

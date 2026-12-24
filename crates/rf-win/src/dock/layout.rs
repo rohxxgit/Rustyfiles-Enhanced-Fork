@@ -91,6 +91,16 @@ pub fn set_radius(r: f32) {
 pub const ICON_REST: f32 = 44.0;
 pub const DOCK_PADDING: f32 = 12.0;
 pub const ICON_GAP: f32 = 10.0;
+static ICON_GAP_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x4120_0000); // 10.0
+/// The chosen gap between two items of the middle island, logical px (`dock_icon_gap`): `ICON_GAP` unless chosen.
+pub fn icon_gap() -> f32 { f32::from_bits(ICON_GAP_BITS.load(std::sync::atomic::Ordering::Relaxed)) }
+/// Sets that gap (logical px, 2 to 32).
+pub fn set_icon_gap(g: f32) { ICON_GAP_BITS.store(g.clamp(2.0, 32.0).to_bits(), std::sync::atomic::Ordering::Relaxed); }
+static ICON_SCALE_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000); // 1.0
+/// How big the middle island's icon pictures are drawn inside their slots (`dock_icon_scale`): 1 unless chosen.
+pub fn icon_scale() -> f32 { f32::from_bits(ICON_SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed)) }
+/// Sets it (0.6 to 1.3). The slots, and so the dock, keep their size.
+pub fn set_icon_scale(s: f32) { ICON_SCALE_BITS.store(s.clamp(0.6, 1.3).to_bits(), std::sync::atomic::Ordering::Relaxed); }
 /// Width of the thin separator in the middle island.
 pub const SEPARATOR_WIDTH: f32 = 1.0;
 /// What the application desktop toolbar reserves above the bottom of the work area: the middle island's height and a margin above
@@ -364,7 +374,7 @@ pub fn middle_width(icon_sizes: &[f32], separators: usize) -> f32 {
     if items == 0 {
         return 2.0 * DOCK_PADDING;
     }
-    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + separators as f32 * SEPARATOR_WIDTH + (items - 1) as f32 * ICON_GAP
+    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + separators as f32 * SEPARATOR_WIDTH + (items - 1) as f32 * icon_gap()
 }
 
 /// The band the application desktop toolbar asks for, device px thick.

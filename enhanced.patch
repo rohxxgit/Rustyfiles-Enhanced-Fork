@@ -1,0 +1,391 @@
+diff --git a/crates/rf-app/src/dock/cc_model.rs b/crates/rf-app/src/dock/cc_model.rs
+index 3274cef..740f03c 100644
+--- a/crates/rf-app/src/dock/cc_model.rs
++++ b/crates/rf-app/src/dock/cc_model.rs
+@@ -151,6 +151,8 @@ pub struct Shown {
+     pub brightness: usize,
+     /// What is opened out, and how many rows it has; `None` while nothing is.
+     pub detail: Option<(Detail, usize)>,
++    /// No button of the bottom row is shown: the row is left out and the panel is that much shorter.
++    pub no_bottom: bool,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq)]
+@@ -251,7 +253,7 @@ pub fn layout(s: &Shown) -> Layout {
+         Some((d, rows, at))
+     });
+     let Some((kind, rows, at)) = owner else {
+-        return Layout { before: all, area: None, after: vec![Section::Bottom] };
++        return Layout { before: all, area: None, after: if s.no_bottom { Vec::new() } else { vec![Section::Bottom] } };
+     };
+     let upwards = kind.upwards();
+     // (upwards: everything above the owner is covered and the owner leads what stays; downwards: the owner stays above and
+@@ -259,7 +261,9 @@ pub fn layout(s: &Shown) -> Layout {
+     let cut = if upwards { at } else { at + 1 };
+     let tail = all.split_off(cut);
+     let (before, covered, mut after) = if upwards { (Vec::new(), all, tail) } else { (all, tail, Vec::new()) };
+-    after.push(Section::Bottom);
++    if !s.no_bottom {
++        after.push(Section::Bottom);
++    }
+     let room = covered.iter().map(section_height).sum::<f32>() + GAP * covered.len().saturating_sub(1) as f32;
+     let area = Area { kind, height: room.max(detail_height(rows.min(DETAIL_USABLE_ROWS))), covered, room, upwards };
+     Layout { before, area: Some(area), after }
+@@ -1269,7 +1273,7 @@ mod tests {
+     fn a_detail_has_its_place_on_every_machine() {
+         for bits in 0u32..(1 << 8) {
+             let on = |bit: u32| bits & (1 << bit) != 0;
+-            let base = Shown { tiles: [0, 1, 2, 3][(bits & 3) as usize], media: on(2), sound: on(3), brightness: [0, 1, 2, 4][((bits >> 6) & 3) as usize] * usize::from(on(4)), in_use: on(5), detail: None };
++            let base = Shown { tiles: [0, 1, 2, 3][(bits & 3) as usize], media: on(2), sound: on(3), brightness: [0, 1, 2, 4][((bits >> 6) & 3) as usize] * usize::from(on(4)), in_use: on(5), detail: None, no_bottom: false };
+             for d in [Detail::Outputs, Detail::Inputs, Detail::Wifi, Detail::Bluetooth, Detail::Network] {
+                 for rows in [1usize, 2, 6, 30] {
+                     let open = Shown { detail: Some((d, rows)), ..base };
+@@ -1445,7 +1449,7 @@ mod tests {
+ 
+     #[test]
+     fn the_sections_stand_in_their_order_and_a_list_of_devices_covers_all_that_is_above_the_sound_card() {
+-        let all = Shown { in_use: true, tiles: 3, media: true, sound: true, brightness: 4, detail: None };
++        let all = Shown { in_use: true, tiles: 3, media: true, sound: true, brightness: 4, detail: None, no_bottom: false };
+         assert_eq!(sections(&all), vec![Section::InUse, Section::Tiles(2), Section::Media, Section::Sound, Section::Brightness(4), Section::Bottom]);
+         // one card for the speaker and the microphone, one for the displays however many: the panel is no taller for them
+         assert_eq!(height(&all), 2.0 * PAD + IN_USE_H + 2.0 * TILE_H + GAP + MEDIA_H + SOUND_H + BRIGHTNESS_H + BOTTOM_H + 5.0 * GAP);
+diff --git a/crates/rf-app/src/dock/control.rs b/crates/rf-app/src/dock/control.rs
+index e3e4d63..607381e 100644
+--- a/crates/rf-app/src/dock/control.rs
++++ b/crates/rf-app/src/dock/control.rs
+@@ -222,6 +222,8 @@ pub struct Keys {
+     /// The islands' corner radius: the running dock lays its islands out again.
+     pub corner_radius: u8,
+     pub edge_gap: u8,
++    pub icon_gap: u8,
++    pub icon_scale: u8,
+     /// The previews' size: read when a preview opens.
+     pub preview_size: u8,
+     /// Transparent desktop cover + shell-mode wallpaper host (issues #1310, #961, #332): must reach the running cover immediately.
+@@ -295,6 +297,8 @@ impl Keys {
+             shell: super::parts::run_flags(s),
+             corner_radius: s.dock_corner_radius,
+             edge_gap: s.dock_edge_gap,
++            icon_gap: s.dock_icon_gap,
++            icon_scale: s.dock_icon_scale,
+             preview_size: s.dock_preview_size,
+             desktop_live_wallpaper: s.desktop_live_wallpaper,
+             cursor_blur: (s.cursor_blur, s.cursor_blur_opacity, s.cursor_blur_length, s.cursor_blur_speed, s.cursor_blur_hide, s.cursor_shake),
+@@ -670,7 +674,7 @@ mod tests {
+     }
+ 
+     fn keys(reserve: bool, city: &str) -> Keys {
+-        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, own_control_centre: true, volume_mixer: false, own_calendar: true, own_notifications: true, status: Default::default(), side_tall: false, side_same: true, side_size: 100, tray_compact: false, tray_two_rows: false, tray_all_icons: false, show_desktop: false, clock_seconds: false, battery_level: false, labels: false, pins_left: false, apps_left: false, left_centre: None, seasonal: false, hover_previews: true, hyperisland: false, app_menu: true, gap_menu: false, thin_when_maximized: true, compact_when_thin: false, window_titles: false, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, app_theme: None, start_recommended: true, power_skip_confirmation: false, start_app_overview: false, start_grow: true, start_size: 100, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, false, String::new(), false, false), shell: [false; 6], corner_radius: 24, edge_gap: 4, preview_size: 100, desktop_live_wallpaper: false, cursor_blur: (false, rf_win::cursor_blur::Params::default().opacity, rf_win::cursor_blur::Params::default().length, rf_win::cursor_blur::Params::default().min_speed, rf_win::cursor_blur::Params::default().hide, false), icon_shadow: false, keep_thin_on_hover: false, middle_low: false, window_title_size: crate::settings::DOCK_WINDOW_TITLE_SIZE, clock_hide_date: false, text_color: String::new(), pins_main_only: false }
++        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, own_control_centre: true, volume_mixer: false, own_calendar: true, own_notifications: true, status: Default::default(), side_tall: false, side_same: true, side_size: 100, tray_compact: false, tray_two_rows: false, tray_all_icons: false, show_desktop: false, clock_seconds: false, battery_level: false, labels: false, pins_left: false, apps_left: false, left_centre: None, seasonal: false, hover_previews: true, hyperisland: false, app_menu: true, gap_menu: false, thin_when_maximized: true, compact_when_thin: false, window_titles: false, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, app_theme: None, start_recommended: true, power_skip_confirmation: false, start_app_overview: false, start_grow: true, start_size: 100, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, false, String::new(), false, false), shell: [false; 6], corner_radius: 24, edge_gap: 4, icon_gap: 10, icon_scale: 100, preview_size: 100, desktop_live_wallpaper: false, cursor_blur: (false, rf_win::cursor_blur::Params::default().opacity, rf_win::cursor_blur::Params::default().length, rf_win::cursor_blur::Params::default().min_speed, rf_win::cursor_blur::Params::default().hide, false), icon_shadow: false, keep_thin_on_hover: false, middle_low: false, window_title_size: crate::settings::DOCK_WINDOW_TITLE_SIZE, clock_hide_date: false, text_color: String::new(), pins_main_only: false }
+     }
+ 
+     #[test]
+diff --git a/crates/rf-app/src/dock/control_centre.rs b/crates/rf-app/src/dock/control_centre.rs
+index 97af90a..0599be8 100644
+--- a/crates/rf-app/src/dock/control_centre.rs
++++ b/crates/rf-app/src/dock/control_centre.rs
+@@ -487,6 +487,7 @@ impl CcView {
+         let tiles = self.tiles_now(cx).len();
+         let (wifi, bt) = (self.wifi_now(), self.bt_now());
+         Shown {
++            no_bottom: self.quick_now(cx).is_empty() && ["edit", "snip", "gear"].iter().all(|k| hidden(k, cx)),
+             in_use: self.in_use.any() && !hidden("inuse", cx),
+             tiles,
+             media: self.media.as_ref().is_some_and(|m| m.session.is_some()) && !hidden("media", cx),
+@@ -2331,7 +2332,9 @@ impl CcView {
+         cx: &mut Context<Self>,
+     ) -> AnyElement {
+         let (state, quick) = (self.quick_state(), self.quick_now(cx));
+-        let (size, gap) = cc_model::bottom_buttons(quick.len() + 3, (panel_width - 2.0 * cc_model::PAD).max(0.0));
++        // (the three buttons at the right can be hidden too: "edit", "snip" and "gear" in `dock_cc_hidden`)
++        let (edit, snip, gear) = (!hidden("edit", cx), !hidden("snip", cx), !hidden("gear", cx));
++        let (size, gap) = cc_model::bottom_buttons(quick.len() + [edit, snip, gear].iter().filter(|&&on| on).count(), (panel_width - 2.0 * cc_model::PAD).max(0.0));
+         let mut left = h_flex().gap(px(gap)).items_center();
+         for q in quick {
+             let stop = self.stop("cc-quick", q as usize, cx);
+@@ -2344,12 +2347,12 @@ impl CcView {
+         let right = h_flex()
+             .gap(px(gap))
+             .items_center()
+-            .child(
++            .when(edit, |row| row.child(
+                 self.round_button("cc-edit", L::SlidersHorizontal, size, false, look, (Some(&edit_focus), Some(t!("Paneli düzenle"))))
+                     .on_click(cx.listener(|this, _, _, cx| this.open_edit(cx))),
+-            )
+-            .child(self.round_button("cc-snip", L::Scissors, size, false, look, (Some(&snip_focus), Some(t!("Ekran alıntısı")))).on_click(cx.listener(|this, _, _, cx| this.start_snip(cx))))
+-            .child(self.round_button("cc-gear", L::Settings, size, false, look, (Some(&focus), Some(t!("Ayarlar")))).on_click(cx.listener(|this, _, _, cx| this.open_settings("ms-settings:", cx))));
++            ))
++            .when(snip, |row| row.child(self.round_button("cc-snip", L::Scissors, size, false, look, (Some(&snip_focus), Some(t!("Ekran alıntısı")))).on_click(cx.listener(|this, _, _, cx| this.start_snip(cx)))))
++            .when(gear, |row| row.child(self.round_button("cc-gear", L::Settings, size, false, look, (Some(&focus), Some(t!("Ayarlar")))).on_click(cx.listener(|this, _, _, cx| this.open_settings("ms-settings:", cx)))));
+         h_flex().h(px(cc_model::BOTTOM_H)).flex_shrink_0().items_center().justify_between().child(left).child(right).into_any_element()
+     }
+ }
+diff --git a/crates/rf-app/src/dock/host.rs b/crates/rf-app/src/dock/host.rs
+index eb524dc..9927ff3 100644
+--- a/crates/rf-app/src/dock/host.rs
++++ b/crates/rf-app/src/dock/host.rs
+@@ -138,6 +138,8 @@ pub struct Prefs {
+     /// The islands' corner radius (logical px).
+     pub radius: u8,
+     pub edge_gap: u8,
++    pub icon_gap: u8,
++    pub icon_scale: u8,
+     /// How much the middle island icons grow under the pointer. Kept here so a change redraws them at once (issue 2431).
+     pub magnify: crate::settings::DockMagnify,
+     /// The Dock's text colour (`dock_text_color`, 0xRRGGBB; `None`: the look's own). A change draws the islands again.
+@@ -186,6 +188,8 @@ impl Prefs {
+             popup_no_glass: app_theme && s.backdrop != crate::settings::BackdropPref::Glass,
+             radius: s.dock_corner_radius,
+             edge_gap: s.dock_edge_gap,
++            icon_gap: s.dock_icon_gap,
++            icon_scale: s.dock_icon_scale,
+             magnify: s.dock_magnify,
+             // (what is not a colour, as a hand-edited "white", is the look's own colour)
+             text_color: rf_win::accent::parse_hex(&s.dock_text_color),
+@@ -238,7 +242,7 @@ pub fn changes(old: &Prefs, new: &Prefs) -> Changes {
+         city: old.city != new.city || old.location != new.location,
+         size: old.size != new.size || old.position != new.position,
+         monitors: old.all_monitors != new.all_monitors,
+-        apps: old.apps_where != new.apps_where || old.pins_left != new.pins_left || old.pins_main_only != new.pins_main_only || old.window_titles != new.window_titles,
++        apps: old.icon_gap != new.icon_gap || old.apps_where != new.apps_where || old.pins_left != new.pins_left || old.pins_main_only != new.pins_main_only || old.window_titles != new.window_titles,
+         // (a new corner radius: the islands' windows take new regions and their glass new corners, as when their height changes)
+         side: old.side_tall != new.side_tall || old.radius != new.radius || old.edge_gap != new.edge_gap || old.position != new.position || old.apps_left != new.apps_left || old.left_centre != new.left_centre,
+         side_size: old.side_same != new.side_same || old.side_size != new.side_size,
+@@ -2669,9 +2673,11 @@ fn apply_reloaded(fresh: Option<Settings>, stamp: Option<SystemTime>, cx: &mut A
+     let ch = changes(&host.prefs, &new);
+     let popup_changed = host.prefs.popup_no_glass != new.popup_no_glass;
+     // (no island watches the app's theme: the dock is drawn again when it follows the theme or just stopped)
+-    let repaint = host.prefs.app_theme || new.app_theme || host.prefs.text_color != new.text_color;
++    let repaint = host.prefs.app_theme || new.app_theme || host.prefs.text_color != new.text_color || host.prefs.icon_scale != new.icon_scale;
+     rf_win::dock::layout::set_radius(new.radius as f32);
+     rf_win::dock::layout::set_edge_gap(new.edge_gap as f32);
++    rf_win::dock::layout::set_icon_gap(new.icon_gap as f32);
++    rf_win::dock::layout::set_icon_scale(new.icon_scale as f32 / 100.0);
+     // (before the middle islands give their widths again: `ch.apps`)
+     super::thin::set_window_titles(new.window_titles);
+     super::look::set_follows_app_theme(new.app_theme);
+@@ -3385,7 +3391,7 @@ mod tests {
+     }
+ 
+     fn prefs(reserve: bool, city: &str) -> Prefs {
+-        Prefs { reserve, maximized_backdrop: Default::default(), backdrop_always: false, hide_maximized: false, position: rf_win::dock::layout::DockEdge::Bottom, city: city.into(), location: false, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, pins_left: false, apps_left: false, left_centre: None, side_tall: false, side_same: true, side_size: 100, status: Default::default(), search: Default::default(), start_main_only: false, autohide: false, opaque: false, window_titles: false, opacity: None, app_theme: false, theme_solid: false, popup_no_glass: false, radius: 24, edge_gap: 4, magnify: crate::settings::DockMagnify::Full, text_color: None, pins_main_only: false }
++        Prefs { reserve, maximized_backdrop: Default::default(), backdrop_always: false, hide_maximized: false, position: rf_win::dock::layout::DockEdge::Bottom, city: city.into(), location: false, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, pins_left: false, apps_left: false, left_centre: None, side_tall: false, side_same: true, side_size: 100, status: Default::default(), search: Default::default(), start_main_only: false, autohide: false, opaque: false, window_titles: false, opacity: None, app_theme: false, theme_solid: false, popup_no_glass: false, radius: 24, edge_gap: 4, icon_gap: 10, icon_scale: 100, magnify: crate::settings::DockMagnify::Full, text_color: None, pins_main_only: false }
+     }
+ 
+     #[test]
+diff --git a/crates/rf-app/src/dock/middle.rs b/crates/rf-app/src/dock/middle.rs
+index c522599..7e88762 100644
+--- a/crates/rf-app/src/dock/middle.rs
++++ b/crates/rf-app/src/dock/middle.rs
+@@ -2009,7 +2009,8 @@ impl Render for MiddleIsland {
+                 DockItem::App(_) | DockItem::Place(_) => {
+                     // The picture kept at the size nearest above the one this icon is drawn at in this frame (device px: its width in
+                     // dock units times the unit), so it is reduced by a quarter at most - and not at all at rest and at the peak.
+-                    let drawn_px = w * scale;
++                    let icon_scale = rf_win::dock::layout::icon_scale();
++                    let drawn_px = w * scale * icon_scale;
+                     let shown = self.icon_srcs.get(ix).and_then(|k| k.as_ref()).and_then(|(key, _)| self.levels.get(key).map(|l| l.pick(drawn_px).clone()).or_else(|| self.icons.get(key)));
+                     // (the icon's own shadow layer, under it: only on the dock's own sets, and only while the glass is light)
+                     let under = shadow_o.zip(self.icon_srcs.get(ix).and_then(|k| k.as_ref())).and_then(|(o, (key, _))| Some((self.levels.get(key)?.shadow(drawn_px)?, o)));
+@@ -2029,6 +2030,13 @@ impl Render for MiddleIsland {
+                             .child(plan::initial(&item_name(item)))
+                             .into_any_element(),
+                     };
++                    // (the chosen icon size: the picture grows or shrinks about its middle, its slot stays as it is)
++                    let picture: AnyElement = if icon_scale == 1.0 {
++                        picture
++                    } else {
++                        let inset = gpui::relative((1.0 - icon_scale) / 2.0);
++                        div().relative().size_full().child(div().absolute().left(inset).top(inset).w(gpui::relative(icon_scale)).h(gpui::relative(icon_scale)).child(picture)).into_any_element()
++                    };
+                     let (running, in_front) = match item {
+                         DockItem::App(a) => (a.running(), a.active),
+                         _ => (false, false),
+diff --git a/crates/rf-app/src/dock_page.rs b/crates/rf-app/src/dock_page.rs
+index 64a87f4..2dba61a 100644
+--- a/crates/rf-app/src/dock_page.rs
++++ b/crates/rf-app/src/dock_page.rs
+@@ -442,6 +442,26 @@ pub(crate) fn entries() -> Vec<Entry> {
+             Some(t!("Dock'un adaları arasındaki boşluğa ya da Dock ile ekranın kenarı arasındaki ince şeride sağ tıklayınca masaüstünün menüsü yerine Dock'un kendi menüsü açılır. Açıkken buralardaki sol tık ve tekerlek arkadaki pencereye ya da masaüstüne ulaşmaz; sürüklenen dosyalar yine arkadakine bırakılır.")),
+             Control::Switch(|s| s.dock_gap_menu, |s, v| s.dock_gap_menu = v),
+         ),
++        e(
++            "dock-icon-gap",
++            "dock_icon_gap",
++            General,
++            dock,
++            L::MoveVertical,
++            t!("Icon spacing"),
++            Some(t!("The space between the icons in the middle of the dock. The dock's height stays the same.")),
++            Control::Pick(|s| s.dock_icon_gap, |s, v| s.dock_icon_gap = v, icon_gap_choices),
++        ),
++        e(
++            "dock-icon-scale",
++            "dock_icon_scale",
++            General,
++            dock,
++            L::MoveVertical,
++            t!("Taskbar icon sizing"),
++            Some(t!("How big the icons in the middle of the dock are drawn. The dock keeps its size.")),
++            Control::Pick(|s| s.dock_icon_scale, |s, v| s.dock_icon_scale = v, icon_scale_choices),
++        ),
+         e(
+             "dock-edge-gap",
+             "dock_edge_gap",
+@@ -1425,6 +1445,14 @@ fn reveal_delay_choices() -> Vec<(u8, String)> {
+     vec![(0, t!("Hemen").into()), (15, "150 ms".into()), (30, "300 ms".into()), (50, "500 ms".into())]
+ }
+ 
++fn icon_gap_choices() -> Vec<(u8, String)> {
++    [4u8, 6, 8, 10, 13, 16, 20, 24, 28, 32].iter().map(|&g| (g, if g == 10 { t!("Varsayılan").into() } else { format!("{g} px") })).collect()
++}
++
++fn icon_scale_choices() -> Vec<(u8, String)> {
++    [60u8, 70, 80, 90, 100, 110, 120, 130].iter().map(|&p| (p, if p == 100 { t!("Varsayılan").into() } else { format!("{p}%") })).collect()
++}
++
+ fn edge_gap_choices() -> Vec<(u8, String)> {
+     vec![(0, t!("Flush").into()), (2, "2 px".into()), (4, t!("Varsayılan").into()), (8, "8 px".into()), (12, "12 px".into()), (16, "16 px".into())]
+ }
+diff --git a/crates/rf-app/src/settings.rs b/crates/rf-app/src/settings.rs
+index 5266090..7341a93 100644
+--- a/crates/rf-app/src/settings.rs
++++ b/crates/rf-app/src/settings.rs
+@@ -26,6 +26,8 @@ impl SettingsExt for Settings {
+     fn apply_side_effects(&self) {
+         rf_win::dock::layout::set_radius(self.dock_corner_radius as f32);
+         rf_win::dock::layout::set_edge_gap(self.dock_edge_gap as f32);
++        rf_win::dock::layout::set_icon_gap(self.dock_icon_gap as f32);
++        rf_win::dock::layout::set_icon_scale(self.dock_icon_scale as f32 / 100.0);
+         rf_win::dock::preview::set_size(self.dock_preview_size.max(1) as f32 / 100.0);
+         rf_win::dock::fullscreen::set_ignored_apps(&self.dock_fullscreen_ignored_apps);
+         sync_name_index(self.name_index, &self.index_excluded, self.index_hard_drives, &self.index_drives, &self.index_clouds);
+diff --git a/crates/rf-app/src/settings_reset.rs b/crates/rf-app/src/settings_reset.rs
+index dbffa60..4d7b1a3 100644
+--- a/crates/rf-app/src/settings_reset.rs
++++ b/crates/rf-app/src/settings_reset.rs
+@@ -239,7 +239,7 @@ const FIELD_NAMES: &[&str] = &[
+     "dock_corner_radius", "dock_preview_size", "dock_ignored_apps", "dock_search", 
+     "dock_search_hypersearch", "dock_tray_compact", "dock_tray_two_rows", "dock_scroll_volume", "dock_scroll_volume_overall", 
+     "dock_magnify", "dock_hover_previews", "dock_preview_middle_close", "dock_app_menu", 
+-    "dock_gap_menu", "dock_edge_gap", "dock_thin_when_maximized", "dock_compact_when_thin", "dock_window_title_size", "dock_pins_main_only", 
++    "dock_gap_menu", "dock_edge_gap", "dock_icon_gap", "dock_icon_scale", "dock_thin_when_maximized", "dock_compact_when_thin", "dock_window_title_size", "dock_pins_main_only", 
+     "dock_start_recommended", "dock_power_skip_confirmation", "dock_start_grow", "dock_start_size", "dock_size", "dock_all_monitors", "shell_clip_panel", 
+     "dock_apps_where", "shell_desktop_cover", "shell_win_key", "shell_own_switcher", 
+     "shell_tray_host", "shell_hide_taskbar", "shell_taskbar_fully_hidden", "dock_minimize_flight", 
+@@ -286,7 +286,7 @@ const FIELDS_ON: &[(Sub, &[&str])] = &[
+     (Sub::HyperMouse, &["cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake"]),
+     (Sub::HyperSearch, &["quick_search", "quick_search_bookmarks", "quick_search_file_limit", "quick_search_keys", "quick_search_recent", "web_search"]),
+     (Sub::FileSearch, &["index_clouds", "index_drives", "index_excluded", "index_hard_drives", "name_index", "search_index"]),
+-    (Sub::DockGeneral, &["dock_adaptive_tone", "dock_all_monitors", "dock_apps_left", "dock_autohide", "dock_autohide_delay", "dock_autohide_slide", "dock_autohide_windows", "dock_backdrop_always", "dock_corner_radius", "dock_edge_gap", "dock_enabled", "dock_gap_menu", "dock_hypertask", "dock_labels", "dock_text_color", "dock_lively", "dock_lock_icons", "dock_magnify", "dock_maximized_backdrop", "dock_minimize_flight", "dock_opaque", "dock_performance", "dock_pins_left", "dock_position", "dock_preview_size", "dock_reserve", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_show_desktop", "dock_side_same", "dock_side_size", "dock_side_tall", "dock_size", "dock_start_grow", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_tray_compact", "dock_tray_two_rows", "dock_weather_location", "shell_desktop_cover", "shell_hide_taskbar", "shell_own_switcher", "shell_taskbar_fully_hidden", "shell_tray_host", "shell_win_key"]),
++    (Sub::DockGeneral, &["dock_adaptive_tone", "dock_all_monitors", "dock_apps_left", "dock_autohide", "dock_autohide_delay", "dock_autohide_slide", "dock_autohide_windows", "dock_backdrop_always", "dock_corner_radius", "dock_edge_gap", "dock_icon_gap", "dock_icon_scale", "dock_enabled", "dock_gap_menu", "dock_hypertask", "dock_labels", "dock_text_color", "dock_lively", "dock_lock_icons", "dock_magnify", "dock_maximized_backdrop", "dock_minimize_flight", "dock_opaque", "dock_performance", "dock_pins_left", "dock_position", "dock_preview_size", "dock_reserve", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_show_desktop", "dock_side_same", "dock_side_size", "dock_side_tall", "dock_size", "dock_start_grow", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_tray_compact", "dock_tray_two_rows", "dock_weather_location", "shell_desktop_cover", "shell_hide_taskbar", "shell_own_switcher", "shell_taskbar_fully_hidden", "shell_tray_host", "shell_win_key"]),
+     (Sub::DockLeft, &["dock_own_start", "dock_power_skip_confirmation", "dock_search", "dock_search_hypersearch", "dock_start_main_only", "dock_start_recommended", "dock_start_size", "dock_weather_location", "shell_clip_panel"]),
+     (Sub::DockMiddle, &["dock_app_badges", "dock_app_menu", "dock_apps_where", "dock_attention_bounce", "dock_compact_when_thin", "dock_hide_downloads", "dock_hide_recycle_bin", "dock_hover_previews", "dock_ignored_apps", "dock_middle_low", "dock_pins_main_only", "dock_preview_middle_close", "dock_recent_apps", "dock_running_divider", "dock_thin_when_maximized", "dock_window_title_size"]),
+     (Sub::DockRight, &["dock_battery_level", "dock_calendar_url", "dock_cc_hidden", "dock_clock_hide_date", "dock_clock_seconds", "dock_own_calendar", "dock_own_control_centre", "dock_own_notifications", "dock_status_hidden", "dock_status_order", "dock_volume_preview_sound", "dock_volume_right_click_menu"]),
+diff --git a/crates/rf-settings/src/lib.rs b/crates/rf-settings/src/lib.rs
+index 69b10f5..221a74d 100644
+--- a/crates/rf-settings/src/lib.rs
++++ b/crates/rf-settings/src/lib.rs
+@@ -2192,6 +2192,10 @@ pub struct Settings {
+     /// The distance of the islands from the edge the dock stands at, in logical px (0 to 16; issue 4359). 4 is the dock's own;
+     /// 0 stands flush with the screen edge.
+     pub dock_edge_gap: u8,
++    /// The gap between two icons of the middle island, in logical px (2 to 32). 10 is the dock's own.
++    pub dock_icon_gap: u8,
++    /// The size of the middle island's icon pictures, percent (60 to 130). The dock keeps its size.
++    pub dock_icon_scale: u8,
+     /// The size of the window previews over the Dock's icons, in percent of the normal (issue 463): 80, 100, 130 or 160.
+     pub dock_preview_size: u8,
+     /// Apps never shown in the dock: program file names or app names, separated by commas (the same request).
+@@ -2823,6 +2827,8 @@ impl Default for Settings {
+             dock_lock_icons: false,
+             dock_corner_radius: 24,
+             dock_edge_gap: 4,
++            dock_icon_gap: 10,
++            dock_icon_scale: 100,
+             dock_preview_size: 100,
+             dock_ignored_apps: String::new(),
+             dock_fullscreen_ignored_apps: String::new(),
+diff --git a/crates/rf-win/src/dock/hover.rs b/crates/rf-win/src/dock/hover.rs
+index d54dc60..20742f7 100644
+--- a/crates/rf-win/src/dock/hover.rs
++++ b/crates/rf-win/src/dock/hover.rs
+@@ -1,7 +1,7 @@
+ //! The dock's slots (icons and thin separators) and the hit test along it. The growth of the icons under the pointer is `magnify`.
+ //! Pure: everything is an argument.
+ 
+-use super::layout::{DOCK_PADDING, ICON_GAP, ICON_REST, SEPARATOR_WIDTH};
++use super::layout::{DOCK_PADDING, ICON_REST, icon_gap, SEPARATOR_WIDTH};
+ 
+ /// What the dock holds, left to right: icons (apps and places) and thin separators.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -18,7 +18,7 @@ pub fn slot_spans(slots: &[Slot], icon_sizes: &[f32]) -> Vec<(f32, f32)> {
+     let mut out = Vec::with_capacity(slots.len());
+     for (i, s) in slots.iter().enumerate() {
+         if i > 0 {
+-            x += ICON_GAP;
++            x += icon_gap();
+         }
+         let w = match s {
+             Slot::Icon => {
+diff --git a/crates/rf-win/src/dock/layout.rs b/crates/rf-win/src/dock/layout.rs
+index 3efc30a..42fdea0 100644
+--- a/crates/rf-win/src/dock/layout.rs
++++ b/crates/rf-win/src/dock/layout.rs
+@@ -91,6 +91,16 @@ pub fn set_radius(r: f32) {
+ pub const ICON_REST: f32 = 44.0;
+ pub const DOCK_PADDING: f32 = 12.0;
+ pub const ICON_GAP: f32 = 10.0;
++static ICON_GAP_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x4120_0000); // 10.0
++/// The chosen gap between two items of the middle island, logical px (`dock_icon_gap`): `ICON_GAP` unless chosen.
++pub fn icon_gap() -> f32 { f32::from_bits(ICON_GAP_BITS.load(std::sync::atomic::Ordering::Relaxed)) }
++/// Sets that gap (logical px, 2 to 32).
++pub fn set_icon_gap(g: f32) { ICON_GAP_BITS.store(g.clamp(2.0, 32.0).to_bits(), std::sync::atomic::Ordering::Relaxed); }
++static ICON_SCALE_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000); // 1.0
++/// How big the middle island's icon pictures are drawn inside their slots (`dock_icon_scale`): 1 unless chosen.
++pub fn icon_scale() -> f32 { f32::from_bits(ICON_SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed)) }
++/// Sets it (0.6 to 1.3). The slots, and so the dock, keep their size.
++pub fn set_icon_scale(s: f32) { ICON_SCALE_BITS.store(s.clamp(0.6, 1.3).to_bits(), std::sync::atomic::Ordering::Relaxed); }
+ /// Width of the thin separator in the middle island.
+ pub const SEPARATOR_WIDTH: f32 = 1.0;
+ /// What the application desktop toolbar reserves above the bottom of the work area: the middle island's height and a margin above
+@@ -364,7 +374,7 @@ pub fn middle_width(icon_sizes: &[f32], separators: usize) -> f32 {
+     if items == 0 {
+         return 2.0 * DOCK_PADDING;
+     }
+-    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + separators as f32 * SEPARATOR_WIDTH + (items - 1) as f32 * ICON_GAP
++    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + separators as f32 * SEPARATOR_WIDTH + (items - 1) as f32 * icon_gap()
+ }
+ 
+ /// The band the application desktop toolbar asks for, device px thick.
+diff --git a/crates/rf-win/src/dock/magnify.rs b/crates/rf-win/src/dock/magnify.rs
+index 9866078..648e396 100644
+--- a/crates/rf-win/src/dock/magnify.rs
++++ b/crates/rf-win/src/dock/magnify.rs
+@@ -12,7 +12,7 @@
+ //! presence is 1 and the sizes follow the pointer directly.
+ 
+ use super::hover::Slot;
+-use super::layout::{DOCK_PADDING, ICON_GAP, ICON_REST, SEPARATOR_WIDTH};
++use super::layout::{DOCK_PADDING, ICON_GAP, ICON_REST, SEPARATOR_WIDTH, icon_gap};
+ 
+ /// How far the bell reaches to each side, in icon slots (an icon and the gap after it).
+ pub const REACH_SLOTS: f32 = 2.5;
+@@ -63,7 +63,7 @@ pub fn natural_width(slots: &[Slot], icon_sizes: &[f32]) -> f32 {
+         return 2.0 * DOCK_PADDING;
+     }
+     let seps = slots.iter().filter(|s| **s == Slot::Separator).count();
+-    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + seps as f32 * SEPARATOR_WIDTH + (slots.len() - 1) as f32 * ICON_GAP
++    2.0 * DOCK_PADDING + icon_sizes.iter().sum::<f32>() + seps as f32 * SEPARATOR_WIDTH + (slots.len() - 1) as f32 * icon_gap()
+ }
+ 
+ /// Where each item lies (`(x, width)`, logical px from the row's left edge, the padding included) while the icons have `icon_sizes`
+@@ -82,7 +82,7 @@ pub fn fit(slots: &[Slot], icon_sizes: &[f32], width: f32) -> Vec<(f32, f32)> {
+     let (gap, k) = if gaps == 0 {
+         (0.0, if icon_total > inner && icon_total > 0.0 { inner / icon_total } else { 1.0 })
+     } else {
+-        let gap = ((inner - fixed) / gaps as f32).min(ICON_GAP);
++        let gap = ((inner - fixed) / gaps as f32).min(icon_gap());
+         if gap >= MIN_GAP {
+             (gap, 1.0)
+         } else {

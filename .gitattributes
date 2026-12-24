@@ -1,2 +1,6 @@
 * text=auto eol=lf
 *.png binary
+
+# Windows scripts keep CRLF, and the patch is stored byte for byte
+patch-rustyfiles.cmd -text
+enhanced.patch -text

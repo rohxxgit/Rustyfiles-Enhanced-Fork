@@ -443,6 +443,26 @@ pub(crate) fn entries() -> Vec<Entry> {
             Control::Switch(|s| s.dock_gap_menu, |s, v| s.dock_gap_menu = v),
         ),
         e(
+            "dock-icon-gap",
+            "dock_icon_gap",
+            General,
+            dock,
+            L::MoveVertical,
+            t!("Icon spacing"),
+            Some(t!("The space between the icons in the middle of the dock. The dock's height stays the same.")),
+            Control::Pick(|s| s.dock_icon_gap, |s, v| s.dock_icon_gap = v, icon_gap_choices),
+        ),
+        e(
+            "dock-icon-scale",
+            "dock_icon_scale",
+            General,
+            dock,
+            L::MoveVertical,
+            t!("Taskbar icon sizing"),
+            Some(t!("How big the icons in the middle of the dock are drawn. The dock keeps its size.")),
+            Control::Pick(|s| s.dock_icon_scale, |s, v| s.dock_icon_scale = v, icon_scale_choices),
+        ),
+        e(
             "dock-edge-gap",
             "dock_edge_gap",
             General,
@@ -1423,6 +1443,14 @@ fn style_choices() -> Vec<(u8, String)> {
 /// The wait before an auto-hidden dock comes up, in tens of milliseconds (`Settings::dock_reveal_delay`).
 fn reveal_delay_choices() -> Vec<(u8, String)> {
     vec![(0, t!("Hemen").into()), (15, "150 ms".into()), (30, "300 ms".into()), (50, "500 ms".into())]
+}
+
+fn icon_gap_choices() -> Vec<(u8, String)> {
+    [4u8, 6, 8, 10, 13, 16, 20, 24, 28, 32].iter().map(|&g| (g, if g == 10 { t!("Varsayılan").into() } else { format!("{g} px") })).collect()
+}
+
+fn icon_scale_choices() -> Vec<(u8, String)> {
+    [60u8, 70, 80, 90, 100, 110, 120, 130].iter().map(|&p| (p, if p == 100 { t!("Varsayılan").into() } else { format!("{p}%") })).collect()
 }
 
 fn edge_gap_choices() -> Vec<(u8, String)> {

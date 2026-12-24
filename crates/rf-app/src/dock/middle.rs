@@ -2009,7 +2009,8 @@ impl Render for MiddleIsland {
                 DockItem::App(_) | DockItem::Place(_) => {
                     // The picture kept at the size nearest above the one this icon is drawn at in this frame (device px: its width in
                     // dock units times the unit), so it is reduced by a quarter at most - and not at all at rest and at the peak.
-                    let drawn_px = w * scale;
+                    let icon_scale = rf_win::dock::layout::icon_scale();
+                    let drawn_px = w * scale * icon_scale;
                     let shown = self.icon_srcs.get(ix).and_then(|k| k.as_ref()).and_then(|(key, _)| self.levels.get(key).map(|l| l.pick(drawn_px).clone()).or_else(|| self.icons.get(key)));
                     // (the icon's own shadow layer, under it: only on the dock's own sets, and only while the glass is light)
                     let under = shadow_o.zip(self.icon_srcs.get(ix).and_then(|k| k.as_ref())).and_then(|(o, (key, _))| Some((self.levels.get(key)?.shadow(drawn_px)?, o)));
@@ -2028,6 +2029,13 @@ impl Render for MiddleIsland {
                             .text_size(u(w * 0.45))
                             .child(plan::initial(&item_name(item)))
                             .into_any_element(),
+                    };
+                    // (the chosen icon size: the picture grows or shrinks about its middle, its slot stays as it is)
+                    let picture: AnyElement = if icon_scale == 1.0 {
+                        picture
+                    } else {
+                        let inset = gpui::relative((1.0 - icon_scale) / 2.0);
+                        div().relative().size_full().child(div().absolute().left(inset).top(inset).w(gpui::relative(icon_scale)).h(gpui::relative(icon_scale)).child(picture)).into_any_element()
                     };
                     let (running, in_front) = match item {
                         DockItem::App(a) => (a.running(), a.active),
