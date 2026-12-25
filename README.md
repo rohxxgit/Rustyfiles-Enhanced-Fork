@@ -1,9 +1,13 @@
 # RustyFiles Enhanced
 
-An unofficial fork of [RustyFiles](https://github.com/gelenmedya/rustyfiles) 1.3.3 by Özer Güzel (gelenmedya), a file
+An unofficial fork of [RustyFiles](https://github.com/gelenmedya/rustyfiles) 1.3.4 by Özer Güzel (gelenmedya), a file
 manager for Windows that also provides a dock in place of the taskbar. This fork adds more control over that dock.
 RustyFiles and nearly all of its code are the original author's work. Please report problems with these changes here,
 not to the original project.
+
+> **Every RustyFiles update needs patching again.** An update replaces the patched program, so run
+> `patch-rustyfiles.cmd` after each one. If a new version has changed too much, the script stops without installing
+> anything, and the patch has to be updated first.
 
 ## What has been added
 
@@ -34,7 +38,7 @@ The two options are in the app's settings. To hide the three buttons, add `"edit
 
 ## Get the same setup
 
-1. Install the program (either way below) on RustyFiles 1.3.3.
+1. Install the program (either way below) on RustyFiles 1.3.4.
 2. In Settings > Dock, turn the dock on, then set **Icon spacing** to 24 px and **Taskbar icon sizing** to 90%.
 3. To match the rest of the look, including the three hidden buttons, close RustyFiles, back up
    `%APPDATA%\rustyfiles\settings.toml`, and put `optional/settings-optional-backup.toml` there as `settings.toml`.
@@ -44,9 +48,9 @@ Add-ons, wallpaper and other Windows settings are not part of this repository.
 
 ## Use the ready-built program
 
-Only for RustyFiles **1.3.3**, 64-bit Windows.
+Only for RustyFiles **1.3.4**, 64-bit Windows.
 
-1. Install RustyFiles 1.3.3 from the original project.
+1. Install RustyFiles 1.3.4 from the original project.
 2. Download `rustyfiles-patched.exe` from [Releases](../../releases).
 3. Close RustyFiles (including from the tray).
 4. In `%LOCALAPPDATA%\rustyfiles\current`, keep a copy of `rustyfiles.exe`, then replace it with the download, named
@@ -67,7 +71,8 @@ The script saves your original program in an `original` folder next to the sourc
 - The program is **unsigned**, so Windows may warn you. Only run it if you trust it, or build it yourself.
 - RustyFiles' **auto-update replaces** the patched program. Turn auto-update off, or run the script again afterwards.
 - On a newer RustyFiles version the patch may no longer fit. The script then stops without installing anything.
-- The script has been run from start to finish on one Windows 11 PC that already had RustyFiles 1.3.3.
+- On one Windows 11 PC, the script built 1.3.4 and the result was installed and checked. The script's own install step
+  was last run in full with 1.3.3.
 
 ## License
 
